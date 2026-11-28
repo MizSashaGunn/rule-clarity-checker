@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rule Clarity Checker</title>
+<meta name="description" content="Paste a QA rule and see what would make two graders, or an AI, score it differently, with a fix for each problem.">
+<style>
+/* Same look as the quality tools: gray for context, blue for what needs fixing, teal for the tool itself. */
+:root{
+  --bg:#ffffff; --ink:#1f2933; --ink2:#52606d; --ink3:#5a6673; --line:#e4e7eb; --soft:#f5f7fa;
+  --ctx:#a7b1bc; --teal:#0b6e72; --teal-bg:#e2f3f2; --blue:#1756a9; --blue-bg:#e6eefa;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#10181d; --ink:#e6edf1; --ink2:#aab7c2; --ink3:#8e9ba6; --line:#26343d; --soft:#16222a;
+  --ctx:#5f6d79; --teal:#4fc4bd; --teal-bg:#123232; --blue:#7cb1ff; --blue-bg:#172a45; color-scheme:dark;}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font)}
+.wrap{max-width:900px;margin:0 auto;padding:32px 20px 60px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}
+h2{font-size:19px;margin:0 0 8px}
+.sub{color:var(--ink2);font-size:15px}
+.step{font-size:13px;font-weight:700;color:var(--teal);letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
+section{margin-top:34px}
+label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
+textarea{width:100%;min-height:130px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;resize:vertical}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:var(--teal);color:var(--teal)}
+.btn.primary{background:var(--teal);border-color:var(--teal);color:var(--bg);font-weight:600}
+.btn.primary:hover{opacity:.9;color:var(--bg)}
+.linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--teal);text-decoration:underline;cursor:pointer;padding:4px 2px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.err{color:var(--blue);font-weight:600;font-size:14px;min-height:1em;margin-top:6px}
+.takeaway{font-size:21px;line-height:1.3;font-weight:700;margin:4px 0 6px;color:var(--blue)}
+.takeaway.plain{color:var(--ink)}
+.rule{border-top:1px solid var(--line);padding:16px 0}
+.rule .text{font-size:17px;font-weight:600;margin:0 0 4px}
+.rule mark{background:var(--blue-bg);color:var(--blue);border-radius:3px;padding:0 2px}
+.rule .verdict{font-size:14px;color:var(--ink3);margin-bottom:8px}
+.rule .verdict.ok{color:var(--teal);font-weight:700}
+ul.checks{list-style:none;padding:0;margin:0}
+ul.checks li{padding:6px 0 6px 26px;position:relative;font-size:15px}
+ul.checks li::before{position:absolute;left:0;top:6px;font-weight:700}
+ul.checks li.bad::before{content:"!";color:var(--blue);width:18px;text-align:center}
+ul.checks li.good{color:var(--ink3);font-size:14px;padding-top:2px;padding-bottom:2px}
+ul.checks li.good::before{content:"✓";color:var(--ctx);top:2px}
+ul.checks li.bad b{color:var(--blue)}
+ul.checks .fix{display:block;color:var(--ink2);font-size:14px;margin-top:2px}
+.template{margin-top:8px;font-size:14px;color:var(--ink2);padding-left:12px;border-left:3px solid var(--teal)}
+.note{color:var(--ink2);font-size:15px;margin-top:12px;padding-left:12px;border-left:3px solid var(--teal)}
+table.ex{border-collapse:collapse;width:100%;font-size:15px}
+table.ex td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}
+table.ex td:first-child{color:var(--ink3);width:46%}
+details summary{cursor:pointer;font-weight:700;color:var(--teal)}
+.foot{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);color:var(--ink3);font-size:13px;text-align:center;line-height:1.6}
+.foot a,.note a,.sub a{color:var(--teal)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Rule Clarity Checker</h1>
+  <div class="sub">Paste a QA rule and see what would make two graders, or an AI, score it differently. A clear rule describes something you could actually <i>hear</i> on the call, says when it applies, and says what counts as a pass.</div>
+
+  <section>
+    <div class="step">Step 1 · Your rules</div>
+    <label for="rules">One rule per line, up to 20 rules.</label>
+    <textarea id="rules" spellcheck="true" maxlength="6000"></textarea>
+    <div class="row" style="margin-top:8px"><span class="sub" style="font-size:14px">Try an example:</span><span class="row" id="samples"></span></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="go">Check my rules</button></div>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="out" hidden>
+    <div class="step">Step 2 · What to fix</div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <p class="takeaway" id="takeaway" style="flex:1;min-width:260px"></p>
+      <button class="linkbtn" id="txt">Download the report</button>
+    </div>
+    <div class="sub" id="key"></div>
+    <div id="results"></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Why rule clarity matters</summary>
+      <div class="sub">
+        <p>If a rule can be read two ways, two graders will score the same call differently. That makes QA scores unfair to agents and useless for spotting trends. The same is true for automated or AI-assisted QA: a machine can only apply a rule as clearly as it's written.</p>
+        <p>A good test: <b>could two people who've never met score ten calls with this rule and agree on all ten?</b> If not, the rule needs work.</p>
+        <table class="ex"><tbody>
+          <tr><td>Agent was professional and courteous.</td><td><b>Pass if</b> the agent used the customer's name at least once and thanked them before ending the call.</td></tr>
+          <tr><td>Agent provided timely hold updates.</td><td><b>Pass if</b> the agent spoke to the customer at least every 2 minutes during any hold. <b>N/A if</b> there was no hold.</td></tr>
+          <tr><td>Agent showed empathy.</td><td><b>Pass if</b> the agent named the customer's problem back to them and acknowledged its impact (for example, "I can see this has cost you time").</td></tr>
+        </tbody></table>
+        <p>Checking a rule for clarity is applied philosophy: it's the study of definitions, put to work. For the next step, try defining your categories precisely in the <a href="../qa-ontology/">QA Ontology Playground</a>.</p>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <p>Your rules are checked inside your browser. Nothing is saved or sent anywhere: no cookies, no analytics, no tracking. The site is hosted on GitHub Pages, and GitHub may log visitors' IP addresses for security. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub Privacy Statement</a>.</p>
+    <p>The checks are simple word-based guides, not a final judgement. Always have a person review important rules. All examples are generic.</p>
+    <p>Made by Sasha Gunn · Built with Claude · MIT License</p>
+  </footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const SAMPLES={
+ 'A vague rule':'Agent was professional and courteous throughout the call.',
+ 'Two rules in one':'Agent verified the account and offered a callback number.',
+ 'A clear rule':'Pass if the agent read the full recording disclosure within the first 30 seconds. Fail otherwise.',
+ 'A set of rules':['Agent showed genuine empathy.','Agent provided timely hold updates.','Agent always used the customer\'s name.','Pass if the agent confirmed both the customer\'s date of birth and postcode before discussing the account. Fail otherwise.','Agent followed the "5-step" call model where appropriate.'].join('\n')};
+$('samples').innerHTML=Object.keys(SAMPLES).map(k=>`<button class="btn" data-s="${esc(k)}">${esc(k)}</button>`).join('');
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{$('rules').value=SAMPLES[b.dataset.s];check();});
+$('go').onclick=check;
+$('rules').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();check();}});
+
+// ----- The checks. Each finds words in a rule and explains what to do about them. -----
+const W=list=>new RegExp('\\b('+list.join('|')+')\\b','gi');
+const VAGUE=W(['appropriate(?:ly)?','professional(?:ly|ism)?','courteous(?:ly)?','polite(?:ly)?','adequate(?:ly)?','proper(?:ly)?','effective(?:ly)?','good','great','excellent','reasonable','sufficient(?:ly)?','satisfactory','positive(?:ly)?','friendly','helpful','correctly','clearly','well','nice','pleasant','as needed','where necessary','when needed','appropriate tone','good manners']);
+const INNER=W(['feels?','felt','seems?','seemed','appears?','appeared','tri(?:es|ed)','try','attempts?','attempted','wants?','cares?','genuine(?:ly)?','sincere(?:ly)?','attitude','willing(?:ly)?','enthusias(?:m|tic)','engaged','empathy','empathetic','showed empathy']);
+const TIME=W(['quick(?:ly)?','prompt(?:ly)?','timely','in a timely manner','regular(?:ly)?','frequent(?:ly)?','often','soon','as soon as possible','asap','immediate(?:ly)?','fast','slow(?:ly)?','long','short','brief(?:ly)?']);
+const ABS=W(['always','never','every','all','at all times','100%','throughout']);
+const SITU=W(['hold','holds','transfer(?:s|red)?','escalat(?:e|ed|es|ion)','refund(?:s|ed)?','complaint(?:s)?','callback(?:s)?','payment(?:s)?','dispute(?:s)?','cancel(?:s|led|lation)?','upsell','sale']);
+const COND=/\b(n\/a|not applicable|if|when|whenever|unless|only when|where there)\b/i;
+const PASS=/\b(pass(?:es|ed)?|fail(?:s|ed)?|credit|meets?|scores?)\b|^\s*did the agent\b/i;
+const VERB=W(['sa(?:y|ys|id)','ask(?:s|ed)?','confirm(?:s|ed)?','verif(?:y|ies|ied)','read(?:s)?','offer(?:s|ed)?','state(?:s|d)?','provide(?:s|d)?','explain(?:s|ed)?','use(?:s|d)?','repeat(?:s|ed)?','recap(?:s|ped)?','apologi[sz](?:e|es|ed)','thank(?:s|ed)?','greet(?:s|ed)?','introduc(?:e|es|ed)','document(?:s|ed)?','log(?:s|ged)?','update(?:s|d)?','check(?:s|ed)?','summari[sz](?:e|es|ed)','transfer(?:s|red)?','escalate(?:s|d)?','advise(?:s|d)?','inform(?:s|ed)?','mention(?:s|ed)?','name(?:s|d)?','spoke','speak(?:s)?','told','tell(?:s)?','gave','give(?:s)?','named','acknowledg(?:e|es|ed)','record(?:s|ed)?','note(?:s|d)?']);
+const TWO=/\b(and|or|and\/or|as well as|plus)\b|\s\/\s/i;
+const TERMS=/"([^"]{2,40})"|“([^”]{2,40})”|\b([A-Z]{2,6})\b/g;
+
+function analyse(rule){
+  const marks=[],issues=[],passes=[];
+  const find=(re)=>{const out=[];re.lastIndex=0;let m;while((m=re.exec(rule))){out.push({i:m.index,t:m[0]});}return out;};
+  const words=rule.trim().split(/\s+/).length;
+  const add=(ok,title,detail,fix,found)=>{if(ok){passes.push(title);}else{issues.push({title,detail,fix});(found||[]).forEach(f=>marks.push(f));}};
+  // Only look at the part before any "N/A if" or "Fail" clause for two-in-one checks
+  const core=rule.split(/\b(?:n\/a|not applicable)\b|\bfail\b/i)[0];
+  const v=find(VAGUE);
+  add(!v.length,'No vague words',`Vague words: ${[...new Set(v.map(x=>'"'+x.t.toLowerCase()+'"'))].join(', ')}. Two graders will picture different things.`,'Say what you would actually hear, like "used the customer\'s name" or "thanked them before ending the call".',v);
+  const inner=find(INNER);
+  add(!inner.length,'Describes behaviour, not feelings',`It asks the grader to judge what the agent felt or meant (${[...new Set(inner.map(x=>'"'+x.t.toLowerCase()+'"'))].join(', ')}). Graders can only hear what was said and done.`,'Describe the behaviour that shows it, like "named the customer\'s problem back to them".',inner);
+  const t=find(TIME);
+  add(!t.length,'Times and amounts are numbers',`${[...new Set(t.map(x=>'"'+x.t.toLowerCase()+'"'))].join(', ')} means different things to different people.`,'Use a number: "within 30 seconds", "at least every 2 minutes", "under 10 minutes".',t);
+  // Saying "both", "either" or "at least one" already answers how the parts combine
+  const two=TWO.test(core)&&words>5&&!/\b(both|either|at least one|all of|any of|one of)\b/i.test(rule);
+  add(!two,'Checks one thing',`It may be two checks in one. If the agent does one part but not the other, does the call pass or fail?`,'Split it into separate rules, or say exactly how they combine: "both", or "at least one".',two?find(/\b(and|or|and\/or|as well as|plus)\b/gi):[]);
+  const a=find(ABS);
+  add(!a.length,'No absolute words',`${[...new Set(a.map(x=>'"'+x.t.toLowerCase()+'"'))].join(', ')} can make almost every call fail on one small slip.`,'Ask whether you mean it. "At least once" or "before ending the call" is often fairer.',a);
+  const s=find(SITU);
+  add(!(s.length&&!COND.test(rule)),'Says when it applies',`It mentions a situation that won't happen on every call (${[...new Set(s.map(x=>'"'+x.t.toLowerCase()+'"'))].join(', ')}). What should a grader mark when it doesn't happen?`,'Add a rule for that: "N/A if there was no hold."',s.length&&!COND.test(rule)?s:[]);
+  const terms=[];TERMS.lastIndex=0;let m;while((m=TERMS.exec(rule))){const term=m[1]||m[2]||m[3];if(!['N/A','NA','QA','OK','ID'].includes(term))terms.push({i:m.index,t:m[0],term});}
+  add(!terms.length,'No undefined terms',`It relies on ${terms.map(x=>'"'+x.term+'"').join(', ')}. A new grader, or an AI, won't know exactly what that means.`,'Define it in the scoring guide, or spell out what it covers right in the rule.',terms);
+  VERB.lastIndex=0;const hasVerb=VERB.test(rule);VERB.lastIndex=0;
+  add(hasVerb,'Names something you can hear',`There's no action a grader could hear or see on the call.`,'Start from an action: the agent said, asked, read, confirmed, offered or explained something.',[]);
+  add(PASS.test(rule),'Says what counts as a pass','It doesn\'t say what passes. Is it all or nothing? What about partly done?','Use the pattern: "Pass if the agent [action] [when]. N/A if [situation]. Fail otherwise."',[]);
+  add(words<=30,'Short enough to read the same way',`It's ${words} words long. Long rules get read differently by different people.`,'Aim for under 25 words. Move examples into the scoring guide.',[]);
+  return {rule,issues,passes,marks};
+}
+// Highlight the problem words, safely
+function highlight(rule,marks){
+  const ms=[...marks].sort((a,b)=>a.i-b.i).filter((m,i,arr)=>i===0||m.i>=arr[i-1].i+arr[i-1].t.length);
+  let out='',pos=0;ms.forEach(m=>{out+=esc(rule.slice(pos,m.i))+'<mark>'+esc(rule.slice(m.i,m.i+m.t.length))+'</mark>';pos=m.i+m.t.length;});
+  return out+esc(rule.slice(pos));
+}
+let last=[];
+function check(){
+  const err=$('err');err.textContent='';
+  const rules=$('rules').value.split(/\r?\n/).map(r=>r.trim()).filter(Boolean);
+  if(!rules.length){err.textContent='Type or paste at least one rule.';$('out').hidden=true;return;}
+  if(rules.length>20){err.textContent=`That's ${rules.length} rules. Check up to 20 at a time.`;return;}
+  const res=rules.map(r=>analyse(r.slice(0,400)));last=res;
+  const ready=res.filter(r=>!r.issues.length).length,total=res.length;
+  const counts={};res.forEach(r=>r.issues.forEach(i=>{counts[i.title]=(counts[i.title]||0)+1;}));
+  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+  const T=$('takeaway');
+  const prob={'No vague words':'vague words','Describes behaviour, not feelings':'judging feelings instead of behaviour','Times and amounts are numbers':'times with no number','Checks one thing':'two checks in one','No absolute words':'absolute words','Says when it applies':'no N/A rule','No undefined terms':'undefined terms','Names something you can hear':'nothing a grader can hear','Says what counts as a pass':'no pass rule','Short enough to read the same way':'rules that are too long'};
+  if(total===1){const n=res[0].issues.length;T.className='takeaway'+(n?'':' plain');T.textContent=n?`${n} thing${n>1?'s':''} to fix before two graders would score this the same way`:'Clear enough to score consistently';}
+  else if(ready===total){T.className='takeaway plain';T.textContent=`All ${total} rules are clear enough to score consistently`;}
+  else{T.className='takeaway';T.textContent=`${ready?`${ready} of ${total} rules are ready`:`None of the ${total} rules are ready yet`}. The most common problem is ${prob[top[0]]}.`;}
+  $('key').innerHTML='Problem words are <mark style="background:var(--blue-bg);color:var(--blue);border-radius:3px;padding:0 2px">highlighted</mark>. Each one comes with a suggested fix.';
+  $('results').innerHTML=res.map((r,i)=>`<div class="rule"><p class="text">${total>1?`<span class="sr">Rule ${i+1}: </span>`:''}${highlight(r.rule,r.marks)}</p>
+    <div class="verdict ${r.issues.length?'':'ok'}">${r.issues.length?`${r.issues.length} to fix · ${r.passes.length} of ${r.issues.length+r.passes.length} checks passed`:'Ready: all checks passed'}</div>
+    <ul class="checks">${r.issues.map(x=>`<li class="bad"><b>${esc(x.title.replace(/^No /,'Has ').replace(/^Says/,'Doesn\'t say').replace(/^Names/,'Doesn\'t name').replace(/^Checks one thing/,'May check two things').replace(/^Describes behaviour, not feelings/,'Judges feelings, not behaviour').replace(/^Times and amounts are numbers/,'Times or amounts without numbers').replace(/^Short enough to read the same way/,'Too long'))}.</b> ${esc(x.detail)}<span class="fix">Fix: ${esc(x.fix)}</span></li>`).join('')}
+    ${r.passes.map(p=>`<li class="good">${esc(p)}</li>`).join('')}</ul>
+    ${r.issues.length?'<div class="template">Try this pattern: <b>Pass if</b> the agent [does something you can hear] [when, or how often]. <b>N/A if</b> [it doesn\'t apply]. <b>Fail</b> otherwise.</div>':''}</div>`).join('');
+  $('out').hidden=false;
+}
+$('txt').onclick=()=>{
+  if(!last.length)return;
+  const L=[$('takeaway').textContent,''];
+  last.forEach((r,i)=>{L.push(`Rule ${i+1}: ${r.rule}`);if(!r.issues.length)L.push('  Ready: all checks passed.');r.issues.forEach(x=>{L.push(`  - ${x.detail}`);L.push(`    Fix: ${x.fix}`);});L.push('');});
+  L.push('Checked with the Rule Clarity Checker, mizsashagunn.github.io/rule-clarity-checker');
+  const url=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='rule-clarity-report.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script>
+</body>
+</html>
